@@ -31,7 +31,7 @@ IF OBJECT_ID(N'dbo.election_region_mappings',N'U') IS NOT NULL
         int allowed = await conn.ExecuteScalarAsync<int>(@"
 SELECT CAST(COALESCE(
   (SELECT MAX(maxVotes) FROM dbo.maxvotes WHERE region_id=@region),
-  CEILING(COUNT(CASE WHEN COALESCE(NULLIF(LTRIM(RTRIM(roles)),''),'VOTER')='VOTER'
+  CEILING(COUNT(CASE WHEN COALESCE(NULLIF(LTRIM(RTRIM(roles)),''),'VOTER') IN ('VOTER','CANDIDATE')
                       THEN 1 END)/2000.0)
 ) AS INT)
 FROM dbo.users WHERE region_id=@region",
