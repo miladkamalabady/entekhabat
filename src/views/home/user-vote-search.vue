@@ -4,7 +4,7 @@
       <div>
         <h2>جستجوی کاربران</h2>
         <p>
-          ناظر فقط وضعیت و زمان ثبت رأی را مشاهده می‌کند. ادمین با رمز دوم می‌تواند جزئیات نامزدهای انتخاب‌شده را نیز مشاهده کند.
+          وضعیت مشارکت کاربران در محدوده مجاز شما، بدون نمایش نامزدهای انتخاب‌شده.
         </p>
       </div>
       <button class="btn btn-outline-primary" :disabled="loading || !canSearch" @click="searchVotes">
@@ -13,21 +13,10 @@
     </div>
 
     <div class="search-card">
-      <div class="form-group search-box">
-        <label>جستجوی کاربر</label>
-        <input
-          v-model.trim="filters.q"
-          type="text"
-          placeholder="کد ملی، کد پرسنلی، نام یا نام خانوادگی کاربر را وارد کنید"
-          @keyup.enter="searchVotes"
-        >
-        <small>برای شروع جستجو حداقل دو کاراکتر وارد کنید.</small>
-      </div>
-      <div v-if="isAdmin" class="form-group">
-        <label>رمز دوم ادمین</label>
-        <input v-model="secondPassword" type="password" autocomplete="off" placeholder="رمز دوم را وارد کنید">
-        <small>رمز ذخیره نمی‌شود و فقط همراه همین استعلام ارسال می‌شود.</small>
-      </div>
+      <div class="form-group"><label>کد ملی</label><input v-model.trim="filters.nationalId" inputmode="numeric" maxlength="10" @keyup.enter="searchVotes"></div>
+      <div class="form-group"><label>کد پرسنلی</label><input v-model.trim="filters.personnelCode" inputmode="numeric" @keyup.enter="searchVotes"></div>
+      <div class="form-group"><label>استان</label><select v-model="filters.province" @change="filters.region = ''"><option value="">همه استان‌های مجاز</option><option v-for="p in visibleProvinces" :key="p.id" :value="String(p.id)">{{ p.name }}</option></select></div>
+      <div class="form-group"><label>منطقه</label><select v-model="filters.region" :disabled="!filters.province"><option value="">همه مناطق مجاز</option><option v-for="r in visibleRegions" :key="r.id" :value="String(r.id)">{{ r.name }}</option></select></div>
       <div class="form-group">
         <label>تعداد نمایش</label>
         <select v-model.number="filters.limit">
@@ -67,9 +56,7 @@
               <th>کد پرسنلی</th>
               <th>استان</th>
               <th>منطقه</th>
-              <th>منطقه ثبت رأی</th>
-              <th>زمان ثبت رأی</th>
-              <th>کد پیگیری رأی</th>
+              <th>وضعیت مشارکت</th>
             </tr>
           </thead>
           <tbody>
@@ -79,34 +66,13 @@
               <td>{{ user.personnel_code || '---' }}</td>
               <td>{{ user.province_name || '---' }}</td>
               <td>{{ user.region_name || user.region_id || '---' }}</td>
-              <td>{{ user.vote_region_name || '---' }}</td>
-              <td>{{ user.voted_at_shamsi || user.voted_at || 'ثبت نشده' }}</td>
-              <td>{{ user.tracking_code || 'ثبت نشده' }}</td>
+              <td>{{ user.hasVoted ? 'رأی داده' : 'رأی نداده' }}</td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
 
-    <div v-if="searched && isAdmin && voteDetails.length" class="result-card admin-details">
-      <div class="list-header">
-        <h3>جزئیات رأی — فقط مدیر</h3>
-        <span>{{ voteDetails.length }} رکورد</span>
-      </div>
-      <div class="table-responsive">
-        <table class="votes-table">
-          <thead><tr><th>رأی‌دهنده</th><th>زمان رأی</th><th>نامزد انتخاب‌شده</th><th>حوزه نامزد</th></tr></thead>
-          <tbody>
-            <tr v-for="row in voteDetails" :key="row.vote_id || `${row.voter_national_id}-${row.candidate_submission_id}`">
-              <td>{{ fullName(row.voter_first_name, row.voter_last_name) }} ({{ row.voter_national_id }})</td>
-              <td>{{ row.voted_at_shamsi || row.voted_at || '---' }}</td>
-              <td>{{ fullName(row.candidate_first_name, row.candidate_last_name) }}</td>
-              <td>{{ row.candidate_region_name || '---' }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
 
   </div>
 </template>
@@ -121,9 +87,10 @@ export default {
       loading: false,
       searched: false,
       accessScope: 'all',
-      secondPassword: '',
+      provinces: [],
+      areasByProvince: {},
       filters: {
-        q: '',
+        nationalId: '', personnelCode: '', province: '', region: '',
         limit: 200
       },
       result: {
@@ -138,7 +105,14 @@ export default {
       return this.currentUser?.roles?.includes('ADMIN')
     },
     canSearch() {
-      return (this.filters.q || '').length >= 2 && (!this.isAdmin || this.secondPassword.length > 0)
+      return !!(this.filters.nationalId || this.filters.personnelCode || this.filters.province || this.filters.region) && (!this.filters.nationalId || /^\d{10}$/.test(this.filters.nationalId)) && (!this.filters.personnelCode || /^\d+$/.test(this.filters.personnelCode))
+    },
+    ownRegion() { return String(this.currentUser?.regionId || '') },
+    ownProvince() { return String(this.currentUser?.regionId || '').slice(0, -2) },
+    visibleProvinces() { return this.isAdmin ? this.provinces : this.provinces.filter(p => String(p.id) === this.ownProvince) },
+    visibleRegions() {
+      const rows = this.areasByProvince[this.filters.province] || [];
+      return this.isAdmin || (this.currentUser?.roles?.includes('SUPERVISOR') && this.ownRegion.endsWith('00') && this.ownRegion !== '1000') ? rows : rows.filter(r => String(r.id) === this.ownRegion);
     },
     voterSummaries() {
       return Array.isArray(this.result.summary) ? this.result.summary : []
@@ -153,8 +127,11 @@ export default {
       return 'محدوده مجاز شما'
     }
   },
+  async mounted() {
+    try { const r = await this.getRegions(); this.provinces = r?.data || []; this.areasByProvince = r?.areasByProvince || {}; if (!this.isAdmin) this.filters.province = this.ownProvince; } catch (e) { this.$bvToast.toast('خطا در دریافت مناطق'); }
+  },
   methods: {
-    ...mapActions(['searchUserVotes']),
+    ...mapActions(['searchUserVotes', 'getRegions']),
     fullName(firstName, lastName) {
       return [firstName, lastName].filter(Boolean).join(' ') || '---'
     },
@@ -163,8 +140,7 @@ export default {
       this.loading = true
       this.searched = true
       try {
-        const payload = { q: this.filters.q, limit: this.filters.limit }
-        if (this.isAdmin) payload.secondPassword = this.secondPassword
+        const payload = { nationalId: this.filters.nationalId || undefined, personnelCode: this.filters.personnelCode || undefined, province: this.filters.province || undefined, region: this.filters.region || undefined, limit: this.filters.limit }
         const data = await this.searchUserVotes(payload)
         if (data?.secondPasswordRequired) {
           this.result = { summary: [], items: [] }
