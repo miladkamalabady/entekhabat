@@ -93,6 +93,33 @@ ORDER BY m.name", new { province });
         return Ok(new { status = true, canMap = await MappingWindowOpen(conn), data = rows });
     }
 
+    [HttpGet("regionMappingProgress")]
+    public async Task<IActionResult> Progress()
+    {
+        await using var conn = _db.CreateConnection();
+        var role = await conn.QueryFirstOrDefaultAsync<string>(
+            "SELECT roles FROM dbo.users WHERE national_id=@nid", new { nid = NationalId });
+        if (!string.Equals(role?.Trim(), "ADMIN", StringComparison.OrdinalIgnoreCase)) return Forbid();
+        var rows = await conn.QueryAsync<dynamic>(@"
+WITH members AS (
+ SELECT r.id, r.name, r.ProvinceCode, COUNT(u.id) AS memberCount
+ FROM dbo.region r
+ LEFT JOIN dbo.users u ON u.region_id=r.id
+ AND COALESCE(NULLIF(LTRIM(RTRIM(u.roles)),''),'VOTER') IN ('VOTER','CANDIDATE')
+ WHERE r.id % 100 <> 0 AND r.ProvinceCode > 0
+ GROUP BY r.id,r.name,r.ProvinceCode
+)
+SELECT m.ProvinceCode AS provinceCode, p.name AS provinceName,
+ m.id AS regionId, m.name AS regionName, m.memberCount,
+ map.target_region_id AS targetRegionId
+FROM members m
+LEFT JOIN dbo.region p ON p.id=m.ProvinceCode*100
+LEFT JOIN dbo.election_region_mappings map ON map.source_region_id=m.id
+WHERE m.memberCount BETWEEN 1 AND 999
+ORDER BY p.name,m.name");
+        return Ok(new { status = true, data = rows });
+    }
+
     public record MappingRequest(int SourceRegionId, int TargetRegionId);
 
     [HttpPost("setProvincialRegionMapping")]
