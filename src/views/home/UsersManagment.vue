@@ -91,7 +91,7 @@
         </table>
       </div>
     </div>
-    <div v-if="settingsPage && isProvinceSupervisor" class="region-votes-card">
+    <div v-if="settingsPage && canManageRegionMaxVotes" class="region-votes-card">
       <h3>تعیین حوزه رأی‌گیری مناطق کمتر از هزار واجد رأی</h3>
       <p>مقصد باید در همین استان و دارای بیش از هزار واجد رأی باشد.</p>
       <b-alert v-if="mappingError" show variant="danger">{{ mappingError }}</b-alert>
@@ -362,7 +362,7 @@ export default {
     this.loadInitialData();
     if (this.settingsPage && this.isProvinceSupervisor) this.loadMappings();
   },
-  watch: { settingsPage(value) { if (value && this.isProvinceSupervisor) this.loadMappings(); } },
+  watch: { settingsPage(value) { if (value && this.canManageRegionMaxVotes) this.loadMappings(); }, maxVotesProvinceCode() { if (this.settingsPage && this.canManageRegionMaxVotes) this.loadMappings(); } },
   methods: {
     ...mapMutations(["setsidebarVisible"]),
     ...mapActions(["getUsers", "updateUser", "getRegions","saveRegionMaxVotes"]),
@@ -376,7 +376,12 @@ export default {
     async loadMappings() {
       try {
         this.mappingError = '';
-        const data = await this.mappingRequest('provincialRegionMappings');
+        if (!this.maxVotesProvinceCode) return;
+        const selectedProvince = this.maxVotesProvinceCode;
+        this.mappingRows = [];
+        this.mappingWindowOpen = false;
+        const data = await this.mappingRequest('provincialRegionMappings?provinceCode=' + encodeURIComponent(selectedProvince));
+        if (selectedProvince !== this.maxVotesProvinceCode) return;
         this.mappingRows = data.data || [];
         this.mappingWindowOpen = !!data.canMap;
         this.mappingTargets = Object.fromEntries(this.mappingRows.map(r => [r.regionId, r.targetRegionId || null]));
