@@ -84,7 +84,7 @@
             <tr v-for="area in maxVotesProvinceAreas" :key="area.id">
               <td>{{ area.id }}</td>
               <td>{{ area.name }}</td>
-              <td>{{ voterCountByRegion[area.id] || 0 }}</td>
+              <td>{{ regionStatsLoaded ? (voterCountByRegion[area.id] || 0) : 'در انتظار آمار' }}</td>
               <td>{{ area.allowedVotes || 0 }}</td>
               <td>
                 <input v-model.number="area.maxVotes" class="max-votes-input" type="number" min="1" max="50">
@@ -284,6 +284,8 @@ export default {
       total: 0,
       totalPages: 1,
       voterCountsByRegion: {},
+      allowedVotesByRegionData: {},
+      regionStatsLoaded: false,
       searchInput: '',
       searchDebounce: null,
       userRequestId: 0,
@@ -362,7 +364,7 @@ export default {
     this.loadInitialData();
     if (this.settingsPage && this.isProvinceSupervisor) this.loadMappings();
   },
-  watch: { settingsPage(value) { if (value && this.canManageRegionMaxVotes) this.loadMappings(); }, maxVotesProvinceCode() { if (this.settingsPage && this.canManageRegionMaxVotes) this.loadMappings(); } },
+  watch: { settingsPage(value) { clearTimeout(this.searchDebounce); this.loadInitialData(); if (value && this.canManageRegionMaxVotes) this.loadMappings(); }, maxVotesProvinceCode() { if (this.settingsPage && this.canManageRegionMaxVotes) this.loadMappings(); } },
   methods: {
     ...mapMutations(["setsidebarVisible"]),
     ...mapActions(["getUsers", "updateUser", "getRegions","saveRegionMaxVotes"]),
@@ -397,6 +399,9 @@ export default {
       finally { this.mappingSaving = false; }
     },
     async loadInitialData() {
+      const requestId = ++this.userRequestId;
+      const includeRegionStats = this.settingsPage;
+      if (includeRegionStats) this.regionStatsLoaded = false;
       this.loading = true;
       try {
         const [usersRes, regionsResponse] = await Promise.all([
@@ -404,6 +409,9 @@ export default {
           this.getRegions()
         ]);
 
+        if (requestId !== this.userRequestId) return;
+        if (!usersRes?.status) throw new Error('خطا در دریافت اطلاعات کاربران');
+        this.regionStatsLoaded = includeRegionStats && !!usersRes?.meta?.voterCountByRegion;
         this.users      = Array.isArray(usersRes?.data) ? usersRes.data : [];
         this.total      = usersRes?.meta?.total ?? this.users.length;
         this.totalPages = usersRes?.meta?.pages  ?? 1;
@@ -424,7 +432,7 @@ export default {
       } catch (error) {
         this.$bvToast.toast("خطا در بارگذاری کاربران", { title: "خطا", variant: "danger", solid: true });
       } finally {
-        this.loading = false;
+        if (requestId === this.userRequestId) this.loading = false;
       }
     },
     async fetchUsers() {
