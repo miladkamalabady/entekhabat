@@ -69,7 +69,7 @@ WHERE event_key IN ('registration','candidate_registration','candidateRegistrati
         var rows = await conn.QueryAsync<dynamic>(@"
 WITH members AS (
  SELECT r.id, r.name, r.ProvinceCode,
- COUNT(CASE WHEN COALESCE(NULLIF(LTRIM(RTRIM(u.roles)),''),'VOTER')='VOTER' THEN 1 END) AS memberCount
+ COUNT(CASE WHEN u.id IS NOT NULL AND COALESCE(NULLIF(LTRIM(RTRIM(u.roles)),''),'VOTER') IN ('VOTER','CANDIDATE') THEN 1 END) AS memberCount
  FROM dbo.region r LEFT JOIN dbo.users u ON u.region_id=r.id
  WHERE r.ProvinceCode=@province AND r.id % 100 <> 0
  GROUP BY r.id,r.name,r.ProvinceCode
@@ -112,8 +112,8 @@ SELECT id,ProvinceCode FROM dbo.region WHERE id IN (@source,@target)",
             regions.Select(r => Convert.ToInt32(r.ProvinceCode)).Distinct().Count() != 1)
             return BadRequest(new { status = false, message = "هر دو منطقه باید متفاوت و در استان ناظر باشند." });
         // Use explicit scalar queries so source and destination cannot be swapped.
-        int sourceCount = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.users WHERE region_id=@source AND COALESCE(NULLIF(LTRIM(RTRIM(roles)),''),'VOTER')='VOTER'", new { source=request.SourceRegionId });
-        int targetCount = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.users WHERE region_id=@target AND COALESCE(NULLIF(LTRIM(RTRIM(roles)),''),'VOTER')='VOTER'", new { target=request.TargetRegionId });
+        int sourceCount = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.users WHERE region_id=@source AND COALESCE(NULLIF(LTRIM(RTRIM(roles)),''),'VOTER') IN ('VOTER','CANDIDATE')", new { source=request.SourceRegionId });
+        int targetCount = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.users WHERE region_id=@target AND COALESCE(NULLIF(LTRIM(RTRIM(roles)),''),'VOTER') IN ('VOTER','CANDIDATE')", new { target=request.TargetRegionId });
         if (sourceCount >= 1000 || targetCount <= 1000)
             return BadRequest(new { status=false, message="مبدأ باید کمتر از هزار و مقصد بیشتر از هزار واجد رأی داشته باشد." });
         if (await conn.ExecuteScalarAsync<int>(@"
