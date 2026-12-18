@@ -180,7 +180,7 @@ public class UserController : ControllerBase
                     u.personnel_code, u.region_id, u.roles, u.created_at,
                     r.name AS regionName, r.ProvinceCode AS provinceCode,
                     p.Name AS provinceName,
-                    u.education, u.yearsOfService{passColumns}
+                    u.education, u.yearsOfService, u.membership_date{passColumns}
                 FROM dbo.users u
                 JOIN dbo.region r ON r.id=u.region_id
                 LEFT JOIN dbo.region p ON p.id=(r.ProvinceCode * 100)
@@ -194,6 +194,9 @@ public class UserController : ControllerBase
             var d = (IDictionary<string, object>)r;
             if (d["created_at"] is DateTime dt)
                 d["created_at"] = _jalali.FormatShort(dt);
+            string rawMembershipDate = Convert.ToString(d["membership_date"])?.Trim() ?? "";
+            d["membership_date"] = rawMembershipDate.Length == 8 && rawMembershipDate.All(char.IsDigit)
+                ? rawMembershipDate.Insert(4, "/").Insert(7, "/") : null!;
             return d;
         });
 
