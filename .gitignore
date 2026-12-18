@@ -1,5 +1,6 @@
-/node_modules
-/dist
-/api-dotnet/publish
-/api-dotnet/bin
-/api-dotnet/Release
+/node_modules/
+/dist/
+/api-dotnet/publish/
+/api-dotnet/bin/
+/api-dotnet/obj/
+/api-dotnet/Release/
