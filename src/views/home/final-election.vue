@@ -9,25 +9,6 @@
         <b-alert v-if="minutesError" variant="danger" show class="mt-2">{{ minutesError }}</b-alert>
       </b-card>
     </b-container>
-    <b-container v-if="isSupervisorRole" class="mt-4">
-      <b-card header="نگاشت استانی مناطق فاقد حدنصاب" class="mb-3">
-        <p class="small">پس از پایان ثبت‌نام، ناظر استان می‌تواند مناطق دارای کمتر از دو برابر سهمیه نامزد تأییدشده را به منطقه دیگری در همان استان نگاشت کند.</p>
-        <b-button variant="outline-primary" size="sm" class="mb-2" @click="loadProvincialMappings">دریافت مناطق</b-button>
-        <b-alert v-if="mappingError" show variant="danger">{{ mappingError }}</b-alert>
-        <b-alert v-if="!mappingWindowOpen" show variant="warning">پنجره ثبت نگاشت بسته است یا هنوز ثبت‌نام پایان نیافته است.</b-alert>
-        <b-table :items="underQuotaRegions" :fields="mappingFields" small responsive show-empty empty-text="منطقه فاقد حدنصاب وجود ندارد">
-          <template #cell(destination)="row">
-            <b-form-select size="sm" v-model="mappingTargets[row.item.regionId]" :disabled="!mappingWindowOpen">
-              <option :value="null">انتخاب مقصد</option>
-              <option v-for="target in mappingDestinations(row.item.regionId)" :key="target.regionId" :value="target.regionId">{{ target.regionName }}</option>
-            </b-form-select>
-          </template>
-          <template #cell(action)="row">
-            <b-button variant="success" size="sm" :disabled="!mappingWindowOpen || !mappingTargets[row.item.regionId] || mappingSaving" @click="saveProvincialMapping(row.item.regionId)">ثبت</b-button>
-          </template>
-        </b-table>
-      </b-card>
-    </b-container>
     <b-container class="ads-container mt-4" v-if="electionStatusAll !== 'ended' && !isAdmin">
       <b-alert variant="danger" class="text-center" show>زمان انتخابات به اتمام نرسیده است!</b-alert>
     </b-container>
@@ -603,7 +584,7 @@ export default {
     },
   },
   async mounted() {
-    if (this.isSupervisorRole) await this.loadProvincialMappings();
+
     if (!this.ConfigInfo) {
       await this.getConfig();
     }
