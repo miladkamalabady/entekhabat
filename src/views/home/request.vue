@@ -173,6 +173,12 @@ export default {
           reason: ''
         },
         {
+          key: 'duration',
+          label: 'دارا بودن حداقل یک سال تمام سابقه عضویت در صندوق',
+          state: 'checking',
+          reason: ''
+        },
+        {
           key: 'degree',
           label: 'دارا بودن حداقل مدرک تحصیلی کارشناسی (لیسانس)',
           state: 'checking',
@@ -277,6 +283,11 @@ export default {
           return this.userstatusInfo.membershipActive
             ? { ok: true }
             : { ok: false, reason: 'عضویت فعال در صندوق احراز نشد' }
+
+        case 'duration':
+          return this.userstatusInfo.membershipYears
+            ? { ok: true }
+            : { ok: false, reason: 'سابقه عضویت کمتر از یک سال است' }
 
         case 'degree':
           return this.userstatusInfo.degree
