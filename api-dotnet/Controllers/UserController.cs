@@ -35,35 +35,16 @@ public class UserController : ControllerBase
     {
         await using var conn = _db.CreateConnection();
 
-        bool inFund = false;
-        float yearsOfService = 0f;
-        string education = "";
-        try
-        {
-            var check = await conn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT TOP (1) national_id, yearsOfService, education FROM dbo.userscheck WHERE national_id=@nid",
-                new { nid = NationalId });
-            inFund = check != null;
-            yearsOfService = check != null ? Convert.ToSingle(check.yearsOfService ?? 0) : 0f;
-            education = ((string?)check?.education)?.Trim() ?? "";
-        }
-        catch { }
+        var member = await conn.QueryFirstOrDefaultAsync<dynamic>(
+            "SELECT membershipActive, education, yearsOfService, membership_date FROM dbo.users WHERE national_id=@nid",
+            new { nid = NationalId });
+        bool inFund = member != null && Convert.ToBoolean((object?)member.membershipActive ?? false);
+        float yearsOfService = member == null ? 0f : Convert.ToSingle((object?)member.yearsOfService ?? 0);
+        string education = member == null ? "" : (Convert.ToString((object?)member.education)?.Trim() ?? "");
+        string raw = member == null ? "" : (Convert.ToString((object?)member.membership_date)?.Trim() ?? "");
+        string? membershipDate = raw.Length == 8 && raw.All(char.IsDigit)
+            ? raw.Insert(4, "/").Insert(7, "/") : null;
 
-        string? membershipDate = null;
-        if (await conn.ExecuteScalarAsync<int>("SELECT CASE WHEN COL_LENGTH('dbo.users','membership_date') IS NOT NULL AND COL_LENGTH('dbo.users','yearsOfService') IS NOT NULL THEN 1 ELSE 0 END") == 1)
-        {
-            var membership = await conn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT membership_date, yearsOfService FROM dbo.users WHERE national_id=@nid",
-                new { nid = NationalId });
-            if (membership != null)
-            {
-                string raw = Convert.ToString((object?)membership.membership_date)?.Trim() ?? "";
-                if (raw.Length == 8 && raw.All(char.IsDigit))
-                    membershipDate = raw.Insert(4, "/").Insert(7, "/");
-                if (membership.yearsOfService != null)
-                    yearsOfService = Convert.ToSingle((object)membership.yearsOfService);
-            }
-        }
         bool hasMinYears = yearsOfService >= 1f;
         bool hasDegree   = ValidDegrees.Contains(education);
 
@@ -199,11 +180,10 @@ public class UserController : ControllerBase
                     u.personnel_code, u.region_id, u.roles, u.created_at,
                     r.name AS regionName, r.ProvinceCode AS provinceCode,
                     p.Name AS provinceName,
-                    uc.education, uc.yearsOfService{passColumns}
+                    u.education, u.yearsOfService{passColumns}
                 FROM dbo.users u
                 JOIN dbo.region r ON r.id=u.region_id
                 LEFT JOIN dbo.region p ON p.id=(r.ProvinceCode * 100)
-                LEFT JOIN dbo.userscheck uc ON uc.national_id=u.national_id
                 {passJoin}
                 {where}
                 ORDER BY u.id DESC OFFSET @offset ROWS FETCH NEXT @limit ROWS ONLY";
@@ -315,7 +295,7 @@ public class UserController : ControllerBase
             @"SELECT f.id AS codeentekhabati, tracking_code, requestStatus, f.create_date,
                      u.id, u.national_Id, u.first_name, u.last_name, u.persian_birth_date,
                      u.personnel_code, u.gender, u.father_name, u.org_position_desc,
-                     uc.yearsOfService, uc.education, u.user_type, u.region_id,
+                     u.yearsOfService, u.education, u.user_type, u.region_id,
                      re.name AS regname, re.ProvinceCode, u.roles,
                      ud.user_photo, ud.education_doc, ud.employment_cert,
                      ud.soPishine_cert, ud.ravan_cert, ud.transparency_form,
@@ -327,7 +307,6 @@ public class UserController : ControllerBase
               LEFT JOIN dbo.region re ON re.id=u.region_id
               JOIN dbo.user_documents ud ON ud.nationalId=f.nationalId
               LEFT JOIN dbo.user_addresses ua ON ua.user_id=u.id
-              LEFT JOIN dbo.userscheck uc ON uc.national_id=u.national_id
               WHERE ((@provinceScope=1 AND re.ProvinceCode=@provinceCode)
                      OR (@provinceScope=0 AND u.region_id=@rid))
               ORDER BY create_date DESC",
