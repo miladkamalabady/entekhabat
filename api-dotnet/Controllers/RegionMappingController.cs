@@ -31,7 +31,7 @@ CREATE TABLE dbo.election_region_mappings (
 SELECT u.roles, r.ProvinceCode AS province FROM dbo.users u
 LEFT JOIN dbo.region r ON r.id=u.region_id WHERE u.national_id=@nid", new { nid = NationalId });
         if (user == null) return (false, 0);
-        var roles = Convert.ToString(user.roles)?.ToUpperInvariant()
+        string[] roles = Convert.ToString((object?)user.roles)?.ToUpperInvariant()
             .Split(new[] { ',', ';', '|', ' ' }, StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
         if (roles.Contains("ADMIN")) return (true, 0);
         // Provincial supervisor must belong to the province-level region, not a local supervisor.
