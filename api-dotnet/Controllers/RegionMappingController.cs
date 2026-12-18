@@ -29,10 +29,11 @@ CREATE TABLE dbo.election_region_mappings (
     {
         var user = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
 SELECT u.roles, r.ProvinceCode AS province FROM dbo.users u
-JOIN dbo.region r ON r.id=u.region_id WHERE u.national_id=@nid", new { nid = NationalId });
+LEFT JOIN dbo.region r ON r.id=u.region_id WHERE u.national_id=@nid", new { nid = NationalId });
         if (user == null) return (false, 0);
         var roles = Convert.ToString(user.roles)?.ToUpperInvariant()
             .Split(new[] { ',', ';', '|', ' ' }, StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>();
+        if (roles.Contains("ADMIN")) return (true, 0);
         // Provincial supervisor must belong to the province-level region, not a local supervisor.
         int province = Convert.ToInt32(user.province);
         int ownRegion = await conn.ExecuteScalarAsync<int>(
@@ -55,12 +56,16 @@ WHERE event_key IN ('registration','candidate_registration','candidateRegistrati
     }
 
     [HttpGet("provincialRegionMappings")]
-    public async Task<IActionResult> List()
+    public async Task<IActionResult> List([FromQuery] int? provinceCode = null)
     {
         await using var conn = _db.CreateConnection();
         var (allowed, province) = await Supervisor(conn);
         if (!allowed) return Forbid();
         await conn.ExecuteAsync(SetupSql);
+        if (province == 0) {
+            if (!provinceCode.HasValue || provinceCode.Value <= 0) return BadRequest(new { status=false, message="استان را انتخاب کنید." });
+            province = provinceCode.Value;
+        }
         var rows = await conn.QueryAsync<dynamic>(@"
 WITH members AS (
  SELECT r.id, r.name, r.ProvinceCode,
@@ -103,7 +108,8 @@ ORDER BY m.name", new { province });
 SELECT id,ProvinceCode FROM dbo.region WHERE id IN (@source,@target)",
             new { source = request.SourceRegionId, target = request.TargetRegionId })).ToList();
         if (request.SourceRegionId == request.TargetRegionId || regions.Count != 2 ||
-            regions.Any(r => Convert.ToInt32(r.ProvinceCode) != province || Convert.ToInt32(r.id) % 100 == 0))
+            regions.Any(r => (province != 0 && Convert.ToInt32(r.ProvinceCode) != province) || Convert.ToInt32(r.id) % 100 == 0) ||
+            regions.Select(r => Convert.ToInt32(r.ProvinceCode)).Distinct().Count() != 1)
             return BadRequest(new { status = false, message = "هر دو منطقه باید متفاوت و در استان ناظر باشند." });
         // Use explicit scalar queries so source and destination cannot be swapped.
         int sourceCount = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.users WHERE region_id=@source AND COALESCE(NULLIF(LTRIM(RTRIM(roles)),''),'VOTER')='VOTER'", new { source=request.SourceRegionId });
