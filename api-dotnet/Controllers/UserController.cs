@@ -164,7 +164,7 @@ public class UserController : ControllerBase
         // کاربران با roles خالی/NULL مطابق منطق سامانه VOTER در نظر گرفته می‌شوند.
         var voterCountConditions = new List<string>
         {
-            "COALESCE(NULLIF(LTRIM(RTRIM(u.roles)), N''), N'VOTER') = N'VOTER'"
+            "COALESCE(NULLIF(LTRIM(RTRIM(u.roles)), N''), N'VOTER') IN (N'VOTER', N'CANDIDATE')"
         };
         if (isProvinceSupervisor)
             voterCountConditions.Add("r.ProvinceCode = @provinceCode");
