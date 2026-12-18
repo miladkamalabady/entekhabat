@@ -75,7 +75,7 @@ public class UserController : ControllerBase
 
     // GET /api/getUsers?page=1&limit=50&search=
     [HttpGet("getUsers")]
-    public async Task<IActionResult> GetUsers([FromQuery] int page = 1, [FromQuery] int limit = 50, [FromQuery] string? search = null, [FromQuery] string? role = null, [FromQuery] int? filterProvinceCode = null, [FromQuery] bool includeRegionStats = false)
+    public async Task<IActionResult> GetUsers([FromQuery] int page = 1, [FromQuery] int limit = 50, [FromQuery] string? search = null, [FromQuery] string? role = null, [FromQuery] int? filterProvinceCode = null, [FromQuery] bool includeRegionStats = false, [FromQuery] string? nationalIdFilter = null, [FromQuery] long? personnelCode = null, [FromQuery] string? lastName = null, [FromQuery] int? filterRegionId = null)
     {
         await using var conn = _db.CreateConnection();
 
@@ -111,6 +111,14 @@ public class UserController : ControllerBase
             conditions.Add("r.ProvinceCode = @filterProvinceCode");
         if (!string.IsNullOrWhiteSpace(role))
             conditions.Add("COALESCE(NULLIF(LTRIM(RTRIM(u.roles)), N''), N'VOTER') = @role");
+        if (!string.IsNullOrWhiteSpace(nationalIdFilter))
+            conditions.Add("u.national_id = @nationalIdFilter");
+        if (personnelCode.HasValue)
+            conditions.Add("u.personnel_code = @personnelCode");
+        if (!string.IsNullOrWhiteSpace(lastName))
+            conditions.Add("REPLACE(REPLACE(REPLACE(u.last_name, N'ي', N'ی'), N'ى', N'ی'), N'ك', N'ک') LIKE @lastName");
+        if (filterRegionId.HasValue)
+            conditions.Add("u.region_id = @filterRegionId");
         string normalizedSearch = PersianText.NormalizeForSearch(search ?? "").Trim();
         bool exactNationalId = normalizedSearch.Length == 10 && normalizedSearch.All(ch => ch >= '0' && ch <= '9');
         if (exactNationalId)
@@ -131,6 +139,10 @@ public class UserController : ControllerBase
             filterProvinceCode,
             role = role?.Trim(),
             nationalId = normalizedSearch,
+            nationalIdFilter = nationalIdFilter?.Trim(),
+            personnelCode,
+            lastName = string.IsNullOrWhiteSpace(lastName) ? null : $"%{PersianText.NormalizeForSearch(lastName)}%",
+            filterRegionId,
             search = string.IsNullOrWhiteSpace(search) ? null : $"%{PersianText.NormalizeForSearch(search)}%",
             offset,
             limit
