@@ -92,9 +92,10 @@ END;");
             "SELECT TOP (1) start_date, end_date FROM dbo.election_schedule_events WHERE event_key='voting'",
             transaction: tx);
         if (row == null) return false;
-        var start = _jalali.NormalizeToGregorian(row.start_date);
-        var end = _jalali.NormalizeToGregorian(row.end_date);
-        return start.HasValue && end.HasValue && DateTime.Now >= start.Value && DateTime.Now <= end.Value;
+        DateTime? start = _jalali.NormalizeToGregorian((object?)row.start_date);
+        DateTime? end = _jalali.NormalizeToGregorian((object?)row.end_date);
+        var now = DateTime.Now;
+        return start.HasValue && end.HasValue && now >= start.Value && now <= end.Value;
     }
 
     // GET /api/createVoteToken
