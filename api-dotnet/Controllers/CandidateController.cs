@@ -160,9 +160,9 @@ WHERE national_id=@nid AND resolved_at IS NULL;",new {nid=NationalId});
             if (!end.HasValue || now > end.Value)
                 return StatusCode(403, new { status = false, message = "مهلت ثبت‌نام داوطلبان به پایان رسیده است." });
 
-            // استعلام عضویت از userscheck
+            // استعلام عضویت از جدول اصلی کاربران
             var checkRow = await conn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT education FROM userscheck WHERE national_id=@nid",
+                "SELECT education FROM dbo.users WHERE national_id=@nid AND membershipActive=1",
                 new { nid = NationalId }, tx);
 
             if (checkRow == null)
