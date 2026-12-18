@@ -93,6 +93,7 @@ export default {
         { title: "کارتابل اجرایی", link: "executive-dashboard", icon: "bi bi-inbox", type: "3", cate: 2, roles: ['EXECUTIVE'] },
         { title: "کارتابل نظارت", link: "supervisor-dashboard", icon: "bi bi-shield-check", type: "3", cate: 2, roles: ['SUPERVISOR'] },
         { title: "زمان‌بندی انتخابات", link: "system-schedule", icon: "bi bi-calendar-event", type: "3", cate: 2, roles: ['ADMIN'] },
+        { title: "تنظیم حوزه‌ها و تعداد رأی مجاز", link: "region-voting-settings", icon: "bi bi-gear", type: "3", cate: 2, roles: ['ADMIN', 'SUPERVISOR'], provinceSupervisorOnly: true },
         { title: "مدیریت کاربران", link: "UsersManagment", icon: "bi bi-people", type: "3", cate: 2, roles: ['ADMIN', 'SUPERVISOR'], provinceSupervisorOnly: true },
                 { title: "جستجوی آرای کاربران", link: "user-vote-search", icon: "bi bi-search", type: "3", cate: 2, roles: ['ADMIN', 'SUPERVISOR']},
         { title: "گزارش لاگ", link: "logs", icon: "bi bi-journal-text", type: "3", cate: 2, roles: ['ADMIN'] },
