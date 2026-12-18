@@ -69,6 +69,11 @@ const routes = [
           // roles: [UserRole.SUPERVISOR]
         }
       },{
+        name: "region-voting-settings",
+        path: 'region-voting-settings',
+        component: () => import("./views/home/UsersManagment"),
+        meta: { loginRequired: true, roles: [UserRole.ADMIN, UserRole.SUPERVISOR] }
+      },{
         name: "UsersManagment",
         path: 'UsersManagment',
         component: () => import(/* webpackChunkName: "UsersManagment" */ "./views/home/UsersManagment"),
