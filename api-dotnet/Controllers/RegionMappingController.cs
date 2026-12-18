@@ -48,8 +48,8 @@ WHERE event_key IN ('registration','candidate_registration','candidateRegistrati
         var registration = rows.FirstOrDefault(x => Convert.ToString(x.event_key) != "voting");
         var voting = rows.FirstOrDefault(x => Convert.ToString(x.event_key) == "voting");
         if (registration == null || voting == null) return false;
-        var registrationEnd = _jalali.NormalizeToGregorian(registration.end_date);
-        var votingStart = _jalali.NormalizeToGregorian(voting.start_date);
+        DateTime? registrationEnd = _jalali.NormalizeToGregorian((object?)registration.end_date);
+        DateTime? votingStart = _jalali.NormalizeToGregorian((object?)voting.start_date);
         return registrationEnd.HasValue && votingStart.HasValue &&
             DateTime.Now > registrationEnd.Value && DateTime.Now < votingStart.Value;
     }
@@ -105,16 +105,11 @@ SELECT id,ProvinceCode FROM dbo.region WHERE id IN (@source,@target)",
         if (request.SourceRegionId == request.TargetRegionId || regions.Count != 2 ||
             regions.Any(r => Convert.ToInt32(r.ProvinceCode) != province || Convert.ToInt32(r.id) % 100 == 0))
             return BadRequest(new { status = false, message = "هر دو منطقه باید متفاوت و در استان ناظر باشند." });
-        var stats = await conn.QueryFirstAsync<dynamic>(@"
-SELECT (SELECT COUNT(*) FROM dbo.users WHERE region_id=@source AND COALESCE(NULLIF(LTRIM(RTRIM(roles)),''),'VOTER')='VOTER') AS members,
-(SELECT COUNT(*) FROM dbo.final_submissions f JOIN dbo.users u ON u.national_id=f.nationalId
- WHERE u.region_id=@source AND f.requestStatus='SUPERVISION_APPROVED') AS candidates,
-(SELECT MAX(maxVotes) FROM dbo.maxvotes WHERE region_id=@source) AS manualQuota",
-            new { source = request.SourceRegionId });
-        int members = Convert.ToInt32(stats.members);
-        int quota = stats.manualQuota == null ? (int)Math.Ceiling(members / 2000.0) : Convert.ToInt32(stats.manualQuota);
-        if (Convert.ToInt32(stats.candidates) >= 2 * quota)
-            return BadRequest(new { status = false, message = "منطقه مبدأ حدنصاب نامزدها را دارد." });
+        // Use explicit scalar queries so source and destination cannot be swapped.
+        int sourceCount = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.users WHERE region_id=@source AND COALESCE(NULLIF(LTRIM(RTRIM(roles)),''),'VOTER')='VOTER'", new { source=request.SourceRegionId });
+        int targetCount = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.users WHERE region_id=@target AND COALESCE(NULLIF(LTRIM(RTRIM(roles)),''),'VOTER')='VOTER'", new { target=request.TargetRegionId });
+        if (sourceCount >= 1000 || targetCount <= 1000)
+            return BadRequest(new { status=false, message="مبدأ باید کمتر از هزار و مقصد بیشتر از هزار واجد رأی داشته باشد." });
         if (await conn.ExecuteScalarAsync<int>(@"
 SELECT COUNT(*) FROM dbo.election_region_mappings
 WHERE source_region_id=@target OR target_region_id=@source",
