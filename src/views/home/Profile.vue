@@ -75,6 +75,8 @@
       <div class="info-card">
         <div class="info-icon">📅</div>
         <div class="info-body">
+          <div class="info-label">تاریخ عضویت در صندوق</div>
+          <div class="info-value">{{ userstatusInfo ? (userstatusInfo.membershipDate || '—') : '...' }}</div>
           <div class="info-label">سنوات عضویت در صندوق</div>
           <div class="info-value">{{ userstatusInfo ? (userstatusInfo.yearsOfService != null ? userstatusInfo.yearsOfService + ' سال' : '—') : '...' }}</div>
         </div>
@@ -88,10 +90,6 @@
         <div class="status-row" :class="userstatusInfo.membershipActive ? 'ok' : 'fail'">
           <span class="status-icon">{{ userstatusInfo.membershipActive ? '✅' : '❌' }}</span>
           <span>عضویت در صندوق ذخیره فرهنگیان</span>
-        </div>
-        <div class="status-row" :class="userstatusInfo.membershipYears ? 'ok' : 'fail'">
-          <span class="status-icon">{{ userstatusInfo.membershipYears ? '✅' : '❌' }}</span>
-          <span>حداقل یک سال سابقه عضویت در صندوق</span>
         </div>
         <div class="status-row" v-if="userstatusInfo.alreadyRegistered !== undefined"
           :class="!userstatusInfo.alreadyRegistered ? 'ok' : 'warn'">
