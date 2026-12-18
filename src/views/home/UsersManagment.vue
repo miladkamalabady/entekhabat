@@ -46,6 +46,26 @@
       </div>
     </div>
     </div>
+    <div v-if="settingsPage && currentUserRole === 'ADMIN'" class="region-votes-card">
+      <div class="list-header">
+        <h3>گزارش تعیین تکلیف حوزه‌های رأی‌گیری استان‌ها</h3>
+        <button class="btn btn-outline-primary" :disabled="mappingProgressLoading" @click="loadMappingProgress">بروزرسانی گزارش</button>
+      </div>
+      <b-alert v-if="mappingProgressError" show variant="danger">{{ mappingProgressError }}</b-alert>
+      <div v-if="mappingProgressLoading">در حال دریافت گزارش...</div>
+      <template v-else-if="mappingProgressLoaded && !mappingProgressError">
+        <p>استان‌های دارای مناطق تعیین تکلیف نشده: {{ mappingProgress.filter(p => p.pending.length > 0).length }}</p>
+        <div class="table-responsive"><table class="region-votes-table">
+          <thead><tr><th>استان</th><th>مناطق ۱ تا ۹۹۹ نفر</th><th>تعیین تکلیف شده</th><th>باقی‌مانده</th><th>مناطق باقی‌مانده</th><th>وضعیت</th></tr></thead>
+          <tbody><tr v-for="p in mappingProgress" :key="p.code">
+            <td>{{ p.name }}</td><td>{{ p.total }}</td><td>{{ p.total - p.pending.length }}</td><td>{{ p.pending.length }}</td>
+            <td><div v-for="r in p.pending" :key="r.regionId">{{ r.regionName }} ({{ r.memberCount }} نفر)</div><span v-if="!p.pending.length">---</span></td>
+            <td>{{ p.pending.length ? 'ناقص' : 'تکمیل' }}</td>
+          </tr></tbody>
+        </table></div>
+        <p v-if="!mappingProgress.length">هیچ منطقه مشمول تعیین حوزه یافت نشد.</p>
+      </template>
+    </div>
     <div v-if="settingsPage && canManageRegionMaxVotes" class="region-votes-card">
       <div class="list-header">
         <div>
@@ -266,6 +286,7 @@ export default {
   name: 'UsersManagment',
   data() {
     return {
+      mappingProgress: [], mappingProgressLoading: false, mappingProgressLoaded: false, mappingProgressError: '',
       mappingRows: [], mappingTargets: {}, mappingWindowOpen: false, mappingError: "", mappingSaving: false,
       users: [],
       provinces: [],
@@ -365,9 +386,10 @@ export default {
   },
   mounted() {
     this.loadInitialData();
+    this.loadMappingProgress();
     if (this.settingsPage && this.isProvinceSupervisor) this.loadMappings();
   },
-  watch: { settingsPage(value) { clearTimeout(this.searchDebounce); this.loadInitialData(); if (value && this.canManageRegionMaxVotes) this.loadMappings(); }, maxVotesProvinceCode() { if (this.settingsPage && this.canManageRegionMaxVotes) this.loadMappings(); } },
+  watch: { settingsPage(value) { clearTimeout(this.searchDebounce); this.loadInitialData(); if (value) this.loadMappingProgress(); if (value && this.canManageRegionMaxVotes) this.loadMappings(); }, maxVotesProvinceCode() { if (this.settingsPage && this.canManageRegionMaxVotes) this.loadMappings(); } },
   methods: {
     ...mapMutations(["setsidebarVisible"]),
     ...mapActions(["getUsers", "updateUser", "getRegions","saveRegionMaxVotes"]),
@@ -377,6 +399,24 @@ export default {
       const data = await response.json();
       if (!response.ok || !data.status) throw new Error(data.message || 'دسترسی یا عملیات ناموفق');
       return data;
+    },
+    async loadMappingProgress() {
+      if (!this.settingsPage || this.currentUserRole !== 'ADMIN' || this.mappingProgressLoading) return;
+      this.mappingProgressLoading = true;
+      this.mappingProgressError = '';
+      try {
+        const response = await this.mappingRequest('regionMappingProgress');
+        const groups = {};
+        for (const r of (response.data || [])) {
+          const key = String(r.provinceCode);
+          if (!groups[key]) groups[key] = { code: key, name: r.provinceName || key, total: 0, pending: [] };
+          groups[key].total++;
+          if (r.targetRegionId == null) groups[key].pending.push(r);
+        }
+        this.mappingProgress = Object.values(groups).sort((a,b) => b.pending.length - a.pending.length);
+        this.mappingProgressLoaded = true;
+      } catch(e) { this.mappingProgressError = e.message; this.mappingProgressLoaded = false; }
+      finally { this.mappingProgressLoading = false; }
     },
     async loadMappings() {
       try {
@@ -397,6 +437,7 @@ export default {
       try {
         await this.mappingRequest('setProvincialRegionMapping', { sourceRegionId, targetRegionId: this.mappingTargets[sourceRegionId] });
         await this.loadMappings();
+        await this.loadMappingProgress();
         this.showToast('حوزه مقصد ذخیره شد.', 'success');
       } catch(e) { this.mappingError = e.message; }
       finally { this.mappingSaving = false; }
