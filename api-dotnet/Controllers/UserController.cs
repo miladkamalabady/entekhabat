@@ -109,7 +109,9 @@ public class UserController : ControllerBase
             conditions.Add("r.ProvinceCode = @provinceCode");
         if (filterProvinceCode.HasValue)
             conditions.Add("r.ProvinceCode = @filterProvinceCode");
-        if (!string.IsNullOrWhiteSpace(role))
+        if (role == "PROVINCE_SUPERVISOR")
+            conditions.Add("u.roles = N'SUPERVISOR' AND u.region_id > 0 AND u.region_id <> 1000 AND u.region_id % 100 = 0 AND r.ProvinceCode IS NOT NULL");
+        else if (!string.IsNullOrWhiteSpace(role))
             conditions.Add("COALESCE(NULLIF(LTRIM(RTRIM(u.roles)), N''), N'VOTER') = @role");
         if (!string.IsNullOrWhiteSpace(nationalIdFilter))
             conditions.Add("u.national_id = @nationalIdFilter");
