@@ -91,6 +91,10 @@
           <span class="status-icon">{{ userstatusInfo.membershipActive ? '✅' : '❌' }}</span>
           <span>عضویت در صندوق ذخیره فرهنگیان</span>
         </div>
+        <div class="status-row" :class="userstatusInfo.membershipYears ? 'ok' : 'fail'">
+          <span class="status-icon">{{ userstatusInfo.membershipYears ? '✅' : '❌' }}</span>
+          <span>حداقل یک سال سابقه عضویت در صندوق</span>
+        </div>
         <div class="status-row" v-if="userstatusInfo.alreadyRegistered !== undefined"
           :class="!userstatusInfo.alreadyRegistered ? 'ok' : 'warn'">
           <span class="status-icon">{{ !userstatusInfo.alreadyRegistered ? '✅' : '⚠️' }}</span>
