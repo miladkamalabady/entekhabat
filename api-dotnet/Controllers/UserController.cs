@@ -75,7 +75,7 @@ public class UserController : ControllerBase
 
     // GET /api/getUsers?page=1&limit=50&search=
     [HttpGet("getUsers")]
-    public async Task<IActionResult> GetUsers([FromQuery] int page = 1, [FromQuery] int limit = 50, [FromQuery] string? search = null)
+    public async Task<IActionResult> GetUsers([FromQuery] int page = 1, [FromQuery] int limit = 50, [FromQuery] string? search = null, [FromQuery] string? role = null, [FromQuery] int? filterProvinceCode = null)
     {
         await using var conn = _db.CreateConnection();
 
@@ -107,17 +107,25 @@ public class UserController : ControllerBase
         var conditions = new List<string>();
         if (isProvinceSupervisor)
             conditions.Add("r.ProvinceCode = @provinceCode");
+        if (filterProvinceCode.HasValue)
+            conditions.Add("r.ProvinceCode = @filterProvinceCode");
+        if (!string.IsNullOrWhiteSpace(role))
+            conditions.Add("COALESCE(NULLIF(LTRIM(RTRIM(u.roles)), N''), N'VOTER') = @role");
         if (!string.IsNullOrWhiteSpace(search))
             conditions.Add(@"(u.national_id LIKE @search
                                OR REPLACE(REPLACE(REPLACE(COALESCE(u.first_name, N''), N'ي', N'ی'), N'ى', N'ی'), N'ك', N'ک') LIKE @search
                                OR REPLACE(REPLACE(REPLACE(COALESCE(u.last_name, N''), N'ي', N'ی'), N'ى', N'ی'), N'ك', N'ک') LIKE @search
                                OR CONVERT(nvarchar(50), u.personnel_code) LIKE @search
+                               OR u.roles LIKE @search
+                               OR REPLACE(REPLACE(REPLACE(CONCAT(u.first_name, N' ', u.last_name), N'ي', N'ی'), N'ى', N'ی'), N'ك', N'ک') LIKE @search
                                OR REPLACE(REPLACE(REPLACE(COALESCE(r.Name, N''), N'ي', N'ی'), N'ى', N'ی'), N'ك', N'ک') LIKE @search)");
 
         string where = conditions.Count > 0 ? "WHERE " + string.Join(" AND ", conditions) : "";
         var queryParams = new
         {
             provinceCode = currentProvinceCode,
+            filterProvinceCode,
+            role = role?.Trim(),
             search = string.IsNullOrWhiteSpace(search) ? null : $"%{PersianText.NormalizeForSearch(search)}%",
             offset,
             limit
