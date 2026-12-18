@@ -703,22 +703,35 @@ ${na}
 
     async checkVoteStatus() {
       const voteData = await this.getVote();
-      const isNumber = (value) => Number.isFinite(value);
-      if (!voteData) {
-        this.$router.push('/home');
-      } else if (isNumber(voteData)) {
-        this.maxVotes = voteData;
-        this.voteStatus = 'not_voted';
-        const session = await this.createVoteToken();
-        this.voteSessionToken = session.vote_token;
-        await this.loadVotingCandidates();
-      } else if (voteData) {
+      if (voteData && voteData.hasVoted) {
+        this.voteStatus = 'voted';
+        this.currentStep = 3;
+        this.voteTrackingCode = voteData.tracking_code || '';
+        this.selectedCandidate = [];
+        this.$bvToast.toast('سابقه مشارکت شما ثبت شده است؛ برای بررسی جزئیات رأی با پشتیبانی تماس بگیرید.', { variant: 'warning' });
+      } else if (Array.isArray(voteData) && voteData.length) {
         this.voteStatus = 'voted';
         this.currentStep = 3;
         this.voteTrackingCode = voteData[0]?.tracking_code;
         this.voteDate = voteData[0]?.date1;
         this.voteTime = voteData[0]?.Time1;
         this.selectedCandidate = voteData;
+      } else if (Number.isFinite(voteData) && voteData > 0) {
+        this.maxVotes = voteData;
+        try {
+          const session = await this.createVoteToken();
+          if (!session || !session.vote_token) {
+            this.$router.push('/home');
+            return;
+          }
+          this.voteSessionToken = session.vote_token;
+          this.voteStatus = 'not_voted';
+          await this.loadVotingCandidates();
+        } catch (error) {
+          this.$router.push('/home');
+        }
+      } else {
+        this.$router.push('/home');
       }
     },
 
