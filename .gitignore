@@ -2,3 +2,4 @@
 /dist
 /api-dotnet/publish
 /api-dotnet/bin
+/api-dotnet/Release
