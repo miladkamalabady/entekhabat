@@ -49,6 +49,21 @@ public class UserController : ControllerBase
         }
         catch { }
 
+        string? membershipDate = null;
+        if (await conn.ExecuteScalarAsync<int>("SELECT CASE WHEN COL_LENGTH('dbo.users','membership_date') IS NOT NULL AND COL_LENGTH('dbo.users','yearsOfService') IS NOT NULL THEN 1 ELSE 0 END") == 1)
+        {
+            var membership = await conn.QueryFirstOrDefaultAsync<dynamic>(
+                "SELECT membership_date, yearsOfService FROM dbo.users WHERE national_id=@nid",
+                new { nid = NationalId });
+            if (membership != null)
+            {
+                string raw = Convert.ToString((object?)membership.membership_date)?.Trim() ?? "";
+                if (raw.Length == 8 && raw.All(char.IsDigit))
+                    membershipDate = raw.Insert(4, "/").Insert(7, "/");
+                if (membership.yearsOfService != null)
+                    yearsOfService = Convert.ToSingle((object)membership.yearsOfService);
+            }
+        }
         bool hasMinYears = yearsOfService >= 1f;
         bool hasDegree   = ValidDegrees.Contains(education);
 
@@ -68,6 +83,7 @@ public class UserController : ControllerBase
             {
                 membershipActive  = inFund,
                 membershipYears   = hasMinYears,
+                membershipDate    = membershipDate,
                 yearsOfService    = yearsOfService,
                 education         = education,
                 degree            = hasDegree,
