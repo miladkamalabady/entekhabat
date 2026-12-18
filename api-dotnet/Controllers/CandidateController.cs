@@ -162,12 +162,16 @@ WHERE national_id=@nid AND resolved_at IS NULL;",new {nid=NationalId});
 
             // استعلام عضویت از جدول اصلی کاربران
             var checkRow = await conn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT education FROM dbo.users WHERE national_id=@nid AND membershipActive=1",
+                "SELECT education, yearsOfService FROM dbo.users WHERE national_id=@nid",
                 new { nid = NationalId }, tx);
 
             if (checkRow == null)
                 return StatusCode(403, new { status = false, message = "عضویت در صندوق ذخیره فرهنگیان احراز نشده است." });
 
+
+            float years = Convert.ToSingle((object?)checkRow.yearsOfService ?? 0);
+            if (years < 1f)
+                return StatusCode(403, new { status = false, message = "حداقل یک سال سابقه عضویت در صندوق الزامی است." });
 
             string[] validDegrees = { "لیسانس", "کارشناسی", "فوق لیسانس", "کارشناسی ارشد", "دکتری", "دکترا", "فوق دکتری", "فوق دکترا", "پست دکترا" };
             string edu = ((string?)checkRow.education)?.Trim() ?? "";
