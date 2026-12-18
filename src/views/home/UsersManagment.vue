@@ -14,12 +14,12 @@
     <div class="filters-card">
       <div class="form-group search-box">
         <label>جستجو</label>
-        <input v-model.trim="filters.search" type="text"
+        <input v-model.trim="searchInput" type="text" @input="onSearchInput"
           placeholder="کد ملی، کد پرسنلی، نام منطقه یا نقش را جستجو کنید">
       </div>
       <div class="form-group">
         <label>فیلتر نقش</label>
-        <select v-model="filters.role">
+        <select v-model="filters.role" @change="onFilterChange">
           <option value="">همه نقش‌ها</option>
           <option v-for="role in roleOptions" :key="role.value" :value="role.value">
             {{ role.text }}
@@ -28,7 +28,7 @@
       </div>
       <div class="form-group">
         <label>فیلتر استان</label>
-        <select v-model="filters.provinceCode">
+        <select v-model="filters.provinceCode" @change="onFilterChange">
           <option value="">همه استان‌ها</option>
           <option v-for="province in visibleProvinces" :key="province.id" :value="String(province.id)">
             {{ province.name }}
@@ -285,6 +285,7 @@ export default {
       voterCountsByRegion: {},
       searchInput: '',
       searchDebounce: null,
+      userRequestId: 0,
       filters: {
         search: '',
         role: '',
@@ -339,15 +340,8 @@ export default {
     allowedVotesByRegion() {
       return this.allowedVotesByRegionData || {};
     },
-    filteredUsers() {
-      return this.users.filter(user => {
-        const matchesRole     = !this.filters.role         || user.roles === this.filters.role;
-        const matchesProvince = !this.filters.provinceCode || String(user.provinceCode) === this.filters.provinceCode;
-        return matchesRole && matchesProvince;
-      });
-    },
     pagedUsers() {
-      return this.filteredUsers;
+      return this.users;
     },
     pageNumbers() {
       const pages = this.totalPages;
@@ -402,7 +396,7 @@ export default {
       this.loading = true;
       try {
         const [usersRes, regionsResponse] = await Promise.all([
-          this.getUsers({ page: this.page, limit: this.perPage, search: this.searchInput }),
+          this.getUsers({ page: this.page, limit: this.perPage, search: this.searchInput, role: this.filters.role || undefined, filterProvinceCode: this.filters.provinceCode || undefined }),
           this.getRegions()
         ]);
 
@@ -430,17 +424,23 @@ export default {
       }
     },
     async fetchUsers() {
+      const requestId = ++this.userRequestId;
       this.loading = true;
       try {
-        const res       = await this.getUsers({ page: this.page, limit: this.perPage, search: this.searchInput });
+        const res       = await this.getUsers({ page: this.page, limit: this.perPage, search: this.searchInput, role: this.filters.role || undefined, filterProvinceCode: this.filters.provinceCode || undefined });
+        if (requestId !== this.userRequestId) return;
         this.users      = Array.isArray(res?.data) ? res.data : [];
         this.total      = res?.meta?.total ?? this.users.length;
         this.totalPages = res?.meta?.pages  ?? 1;
         this.voterCountsByRegion = res?.meta?.voterCountByRegion || {};
         this.allowedVotesByRegionData = res?.meta?.allowedVotesByRegion || {};
+      } catch (error) {
+        if (requestId === this.userRequestId) this.$bvToast.toast('خطا در دریافت کاربران', { title: 'خطا', variant: 'danger', solid: true });
       } finally {
-        this.loading       = false;
-        this.searchLoading = false;
+        if (requestId === this.userRequestId) {
+          this.loading = false;
+          this.searchLoading = false;
+        }
       }
     },
     applyRegionVoteStats() {
@@ -460,6 +460,11 @@ export default {
       this.page = 1;
       this.fetchUsers();
     },
+    onFilterChange() {
+      clearTimeout(this.searchDebounce);
+      this.page = 1;
+      this.fetchUsers();
+    },
     onSearchInput() {
       this.searchLoading = true;
       clearTimeout(this.searchDebounce);
@@ -469,6 +474,7 @@ export default {
       }, 1000);
     },
     clearSearch() {
+      clearTimeout(this.searchDebounce);
       this.searchInput = '';
       this.page = 1;
       this.fetchUsers();
