@@ -274,12 +274,12 @@ END;");
         await using var conn = _db.CreateConnection();
 
         var votes = (await conn.QueryListDict(
-            @"SELECT fi.id AS codeentekhabati, v.candidate_id, v.created_at,
+            @"SELECT v.candidate_id AS codeentekhabati, v.candidate_id, v.created_at,
                      f.tracking_code, u.first_name, u.last_name
               FROM votes v
-              JOIN final_submissions fi ON fi.id=v.candidate_id
-              JOIN users u ON fi.nationalid=u.national_id
-              JOIN election_participants f ON f.national_id=v.national_id
+              LEFT JOIN final_submissions fi ON fi.id=v.candidate_id
+              LEFT JOIN users u ON fi.nationalid=u.national_id
+              LEFT JOIN election_participants f ON f.national_id=v.national_id
               WHERE v.national_id=@nid", new { nid = NationalId })).AsList();
 
         if (votes.Any())
@@ -295,12 +295,20 @@ END;");
             return Ok(new { status = true, message = "دریافت لیست رای‌ها با موفقیت انجام شد.", data = votes });
         }
 
-        var maxRow = await conn.QueryRowDict(
-            "SELECT maxVotes FROM users JOIN maxvotes ON maxvotes.region_id=users.region_id WHERE national_id=@nid",
+        var participant = await conn.QueryRowDict(
+            "SELECT TOP(1) tracking_code FROM election_participants WHERE national_id=@nid",
             new { nid = NationalId });
-        int maxVotes = Convert.ToInt32(maxRow?.GetValueOrDefault("maxVotes") ?? 1);
+        var legacy = await conn.QueryFirstOrDefaultAsync<string>(
+            "SELECT TOP(1) usernationalid FROM voters WHERE usernationalid=@nid",
+            new { nid = NationalId });
+        if (participant != null || legacy != null)
+            return Ok(new { status = true, message = "سابقه مشارکت وجود دارد؛ جزئیات رأی نیازمند بررسی پشتیبانی است.",
+                data = new { hasVoted = true, tracking_code = participant?.GetValueOrDefault("tracking_code"), needsReview = true } });
 
-        return Ok(new { status = true, message = "دریافت لیست رای‌ها با موفقیت انجام شد.", data = maxVotes });
+        var scope = await EffectiveVotingRegion.Resolve(conn, NationalId);
+        if (scope == null)
+            return BadRequest(new { status = false, message = "منطقه کاربر مشخص نیست." });
+        return Ok(new { status = true, message = "دریافت سهمیه رأی با موفقیت انجام شد.", data = scope.AllowedVotes });
     }
 
     // GET /api/getInfoVote?province=11&region=5 - آمار زنده انتخابات (province=ProvinceCode, region=region_id اختیاری)
