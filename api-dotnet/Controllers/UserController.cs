@@ -75,7 +75,7 @@ public class UserController : ControllerBase
 
     // GET /api/getUsers?page=1&limit=50&search=
     [HttpGet("getUsers")]
-    public async Task<IActionResult> GetUsers([FromQuery] int page = 1, [FromQuery] int limit = 50, [FromQuery] string? search = null, [FromQuery] string? role = null, [FromQuery] int? filterProvinceCode = null)
+    public async Task<IActionResult> GetUsers([FromQuery] int page = 1, [FromQuery] int limit = 50, [FromQuery] string? search = null, [FromQuery] string? role = null, [FromQuery] int? filterProvinceCode = null, [FromQuery] bool includeRegionStats = false)
     {
         await using var conn = _db.CreateConnection();
 
@@ -111,7 +111,11 @@ public class UserController : ControllerBase
             conditions.Add("r.ProvinceCode = @filterProvinceCode");
         if (!string.IsNullOrWhiteSpace(role))
             conditions.Add("COALESCE(NULLIF(LTRIM(RTRIM(u.roles)), N''), N'VOTER') = @role");
-        if (!string.IsNullOrWhiteSpace(search))
+        string normalizedSearch = PersianText.NormalizeForSearch(search ?? "").Trim();
+        bool exactNationalId = normalizedSearch.Length == 10 && normalizedSearch.All(ch => ch >= '0' && ch <= '9');
+        if (exactNationalId)
+            conditions.Add("u.national_id = @nationalId");
+        else if (!string.IsNullOrWhiteSpace(search))
             conditions.Add(@"(u.national_id LIKE @search
                                OR REPLACE(REPLACE(REPLACE(COALESCE(u.first_name, N''), N'ي', N'ی'), N'ى', N'ی'), N'ك', N'ک') LIKE @search
                                OR REPLACE(REPLACE(REPLACE(COALESCE(u.last_name, N''), N'ي', N'ی'), N'ى', N'ی'), N'ك', N'ک') LIKE @search
@@ -126,6 +130,7 @@ public class UserController : ControllerBase
             provinceCode = currentProvinceCode,
             filterProvinceCode,
             role = role?.Trim(),
+            nationalId = normalizedSearch,
             search = string.IsNullOrWhiteSpace(search) ? null : $"%{PersianText.NormalizeForSearch(search)}%",
             offset,
             limit
@@ -153,7 +158,7 @@ public class UserController : ControllerBase
             voterCountConditions.Add("r.ProvinceCode = @provinceCode");
 
         string voterCountWhere = "WHERE " + string.Join(" AND ", voterCountConditions);
-        var voterCountRows = await conn.QueryAsync<dynamic>(
+        var voterCountRows = includeRegionStats ? await conn.QueryAsync<dynamic>(
             $@"SELECT
                     u.region_id AS regionId,
                     COUNT(*) AS voterCount,
@@ -163,7 +168,7 @@ public class UserController : ControllerBase
                LEFT JOIN dbo.maxvotes mv ON mv.region_id = u.region_id
                {voterCountWhere}
                GROUP BY u.region_id",
-            new { provinceCode = currentProvinceCode });
+            new { provinceCode = currentProvinceCode }) : Enumerable.Empty<dynamic>();
 
         // تعداد رای مجاز: اگر maxvotes مقدار داشته باشد همان مقدار،
         // در غیر این صورت به ازای هر 1000 واجد رأی یک رأی (گرد رو به بالا)
