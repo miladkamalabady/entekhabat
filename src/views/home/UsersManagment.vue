@@ -185,6 +185,7 @@
               <th>استان</th>
               <th>منطقه</th>
               <th>تحصیلات</th>
+              <th>تاریخ عضویت</th>
               <th>سنوات</th>
               <th>نقش</th>
               <th v-if="currentUserRole === 'ADMIN'">رمز اجرایی</th>
@@ -202,7 +203,8 @@
               <td>{{ user.provinceName || '---' }}</td>
               <td>{{ user.regionName || '---' }}</td>
               <td>{{ user.education || '---' }}</td>
-              <td>{{ user.yearsOfService || '---' }}</td>
+              <td>{{ user.membership_date || '---' }}</td>
+              <td>{{ user.yearsOfService != null ? user.yearsOfService : '---' }}</td>
               <td><span class="role-badge">{{ getRoleName(user.roles) }}</span></td>
               <td v-if="currentUserRole === 'ADMIN'">
                 <div v-if="user.executivePass" class="pass-cell">
