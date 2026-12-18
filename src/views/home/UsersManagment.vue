@@ -1,5 +1,6 @@
 <template>
   <div class="user-access-management" dir="rtl">
+    <div v-if="!settingsPage">
     <div class="page-header">
       <div>
         <h2>مدیریت دسترسی و منطقه کاربران</h2>
@@ -35,7 +36,8 @@
         </select>
       </div>
     </div>
-    <div v-if="canManageRegionMaxVotes" class="region-votes-card">
+    </div>
+    <div v-if="settingsPage && canManageRegionMaxVotes" class="region-votes-card">
       <div class="list-header">
         <div>
           <h3>تنظیم تعداد رأی مجاز مناطق</h3>
@@ -65,6 +67,7 @@
               <th>نام منطقه</th>
               <th>واجدین رأی</th>
               <th>تعداد رأی مجاز</th>
+              <th>تنظیم سهمیه</th>
               <th>عملیات</th>
             </tr>
           </thead>
@@ -88,6 +91,24 @@
         </table>
       </div>
     </div>
+    <div v-if="settingsPage && isProvinceSupervisor" class="region-votes-card">
+      <h3>تعیین حوزه رأی‌گیری مناطق کمتر از هزار واجد رأی</h3>
+      <p>مقصد باید در همین استان و دارای بیش از هزار واجد رأی باشد.</p>
+      <b-alert v-if="mappingError" show variant="danger">{{ mappingError }}</b-alert>
+      <b-alert v-if="!mappingWindowOpen" show variant="warning">ثبت نگاشت فقط پس از پایان ثبت‌نام و قبل از رأی‌گیری مجاز است.</b-alert>
+      <div class="table-responsive"><table class="region-votes-table">
+        <thead><tr><th>منطقه مبدأ</th><th>واجدین رأی</th><th>حوزه مقصد</th><th>عملیات</th></tr></thead>
+        <tbody><tr v-for="area in mappingRows.filter(r => Number(r.memberCount) < 1000)" :key="area.regionId">
+          <td>{{ area.regionName }}</td><td>{{ area.memberCount }}</td>
+          <td><select v-model="mappingTargets[area.regionId]" :disabled="!mappingWindowOpen">
+            <option :value="null">انتخاب منطقه</option>
+            <option v-for="target in mappingRows.filter(r => Number(r.memberCount) > 1000 && !r.targetRegionId)" :key="target.regionId" :value="target.regionId">{{ target.regionName }} ({{ target.memberCount }})</option>
+          </select><small v-if="area.targetRegionName"> مقصد فعلی: {{ area.targetRegionName }}</small></td>
+          <td><button class="btn btn-success btn-sm" :disabled="!mappingWindowOpen || !mappingTargets[area.regionId] || mappingSaving" @click="saveMapping(area.regionId)">ثبت</button></td>
+        </tr></tbody>
+      </table></div>
+    </div>
+    <div v-if="!settingsPage">
     <div v-if="editMode" class="edit-card">
       <div class="edit-card-header">
         <div>
@@ -231,15 +252,18 @@
         </select>
       </div>
     </div>
+    </div>
   </div>
 </template>
 
 <script>
+import { apiUrlrtb } from "../../constants/config";
 import { mapGetters, mapMutations, mapActions } from "vuex";
 export default {
   name: 'UsersManagment',
   data() {
     return {
+      mappingRows: [], mappingTargets: {}, mappingWindowOpen: false, mappingError: "", mappingSaving: false,
       users: [],
       provinces: [],
       areasByProvince: {},
@@ -281,6 +305,7 @@ export default {
   },
   computed: {
     ...mapGetters(["currentUser"]),
+    settingsPage() { return this.$route.name === "region-voting-settings"; },
     currentUserRole() {
       const roles = this.currentUser?.roles;
       return Array.isArray(roles) ? (roles[0] || '') : (roles || '');
@@ -335,10 +360,37 @@ export default {
   },
   mounted() {
     this.loadInitialData();
+    if (this.settingsPage && this.isProvinceSupervisor) this.loadMappings();
   },
+  watch: { settingsPage(value) { if (value && this.isProvinceSupervisor) this.loadMappings(); } },
   methods: {
     ...mapMutations(["setsidebarVisible"]),
     ...mapActions(["getUsers", "updateUser", "getRegions","saveRegionMaxVotes"]),
+    async mappingRequest(path, body) {
+      const token = this.currentUser?.token || JSON.parse(localStorage.getItem('user') || '{}')?.token;
+      const response = await fetch(apiUrlrtb + '/api/' + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+      const data = await response.json();
+      if (!response.ok || !data.status) throw new Error(data.message || 'دسترسی یا عملیات ناموفق');
+      return data;
+    },
+    async loadMappings() {
+      try {
+        this.mappingError = '';
+        const data = await this.mappingRequest('provincialRegionMappings');
+        this.mappingRows = data.data || [];
+        this.mappingWindowOpen = !!data.canMap;
+        this.mappingTargets = Object.fromEntries(this.mappingRows.map(r => [r.regionId, r.targetRegionId || null]));
+      } catch(e) { this.mappingError = e.message; }
+    },
+    async saveMapping(sourceRegionId) {
+      this.mappingSaving = true;
+      try {
+        await this.mappingRequest('setProvincialRegionMapping', { sourceRegionId, targetRegionId: this.mappingTargets[sourceRegionId] });
+        await this.loadMappings();
+        this.showToast('حوزه مقصد ذخیره شد.', 'success');
+      } catch(e) { this.mappingError = e.message; }
+      finally { this.mappingSaving = false; }
+    },
     async loadInitialData() {
       this.loading = true;
       try {
