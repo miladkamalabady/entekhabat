@@ -12,11 +12,9 @@
     </div>
 
     <div class="filters-card">
-      <div class="form-group search-box">
-        <label>جستجو</label>
-        <input v-model.trim="searchInput" type="text" @input="onSearchInput"
-          placeholder="کد ملی، کد پرسنلی، نام منطقه یا نقش را جستجو کنید">
-      </div>
+      <div class="form-group"><label>کد ملی</label><input v-model.trim="filters.nationalId" type="text" inputmode="numeric" maxlength="10" @keyup.enter="onFilterChange"></div>
+      <div class="form-group"><label>کد پرسنلی</label><input v-model.trim="filters.personnelCode" type="text" inputmode="numeric" @keyup.enter="onFilterChange"></div>
+      <div class="form-group"><label>نام خانوادگی</label><input v-model.trim="filters.lastName" type="text" @keyup.enter="onFilterChange"></div>
       <div class="form-group">
         <label>فیلتر نقش</label>
         <select v-model="filters.role" @change="onFilterChange">
@@ -28,12 +26,23 @@
       </div>
       <div class="form-group">
         <label>فیلتر استان</label>
-        <select v-model="filters.provinceCode" @change="onFilterChange">
+        <select v-model="filters.provinceCode" @change="filters.regionId = ''; onFilterChange()">
           <option value="">همه استان‌ها</option>
           <option v-for="province in visibleProvinces" :key="province.id" :value="String(province.id)">
             {{ province.name }}
           </option>
         </select>
+      </div>
+      <div class="form-group">
+        <label>منطقه</label>
+        <select v-model="filters.regionId" @change="onFilterChange" :disabled="!filters.provinceCode">
+          <option value="">همه مناطق</option>
+          <option v-for="area in (areasByProvince[filters.provinceCode] || [])" :key="area.id" :value="String(area.id)">{{ area.name }}</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <button class="btn btn-primary" @click="onFilterChange">جستجو</button>
+        <button class="btn btn-light" @click="resetUserFilters">پاک کردن فیلترها</button>
       </div>
     </div>
     </div>
@@ -163,14 +172,6 @@
         <span>{{ total }} کاربر (صفحه {{ page }} از {{ totalPages }})</span>
       </div>
 
-      <!-- نوار جستجوی سریع -->
-      <div class="search-bar mb-3">
-        <input v-model="searchInput" type="text" placeholder="جستجو: کد ملی، نام، کد پرسنلی، منطقه..."
-          class="search-input" @input="onSearchInput" />
-        <span v-if="searchLoading" class="search-spinner">⏳</span>
-        <button v-if="searchInput" class="btn-clear-search" @click="clearSearch">✕</button>
-      </div>
-
       <div v-if="loading" class="state-message">در حال دریافت کاربران از دیتابیس...</div>
       <div v-else-if="!pagedUsers.length" class="state-message">کاربری برای نمایش یافت نشد.</div>
 
@@ -287,7 +288,10 @@ export default {
       searchDebounce: null,
       userRequestId: 0,
       filters: {
-        search: '',
+        nationalId: '',
+        personnelCode: '',
+        lastName: '',
+        regionId: '',
         role: '',
         provinceCode: ''
       },
@@ -396,7 +400,7 @@ export default {
       this.loading = true;
       try {
         const [usersRes, regionsResponse] = await Promise.all([
-          this.getUsers({ page: this.page, limit: this.perPage, search: this.searchInput, role: this.filters.role || undefined, filterProvinceCode: this.filters.provinceCode || undefined, includeRegionStats: this.settingsPage }),
+          this.getUsers({ page: this.page, limit: this.perPage, nationalIdFilter: this.filters.nationalId || undefined, personnelCode: this.filters.personnelCode || undefined, lastName: this.filters.lastName || undefined, filterRegionId: this.filters.regionId || undefined, role: this.filters.role || undefined, filterProvinceCode: this.filters.provinceCode || undefined, includeRegionStats: this.settingsPage }),
           this.getRegions()
         ]);
 
@@ -427,7 +431,7 @@ export default {
       const requestId = ++this.userRequestId;
       this.loading = true;
       try {
-        const res       = await this.getUsers({ page: this.page, limit: this.perPage, search: this.searchInput, role: this.filters.role || undefined, filterProvinceCode: this.filters.provinceCode || undefined, includeRegionStats: this.settingsPage });
+        const res       = await this.getUsers({ page: this.page, limit: this.perPage, nationalIdFilter: this.filters.nationalId || undefined, personnelCode: this.filters.personnelCode || undefined, lastName: this.filters.lastName || undefined, filterRegionId: this.filters.regionId || undefined, role: this.filters.role || undefined, filterProvinceCode: this.filters.provinceCode || undefined, includeRegionStats: this.settingsPage });
         if (requestId !== this.userRequestId) return;
         this.users      = Array.isArray(res?.data) ? res.data : [];
         this.total      = res?.meta?.total ?? this.users.length;
@@ -460,7 +464,15 @@ export default {
       this.page = 1;
       this.fetchUsers();
     },
+    resetUserFilters() {
+      this.filters = { nationalId: '', personnelCode: '', lastName: '', regionId: '', role: '', provinceCode: this.isProvinceSupervisor ? this.currentUserProvinceCode : '' };
+      this.onFilterChange();
+    },
     onFilterChange() {
+      if (this.filters.personnelCode && !/^\d+$/.test(this.filters.personnelCode)) {
+        this.$bvToast.toast('کد پرسنلی باید عددی باشد', { title: 'خطا', variant: 'danger', solid: true });
+        return;
+      }
       clearTimeout(this.searchDebounce);
       this.page = 1;
       this.fetchUsers();
