@@ -396,7 +396,7 @@ export default {
       this.loading = true;
       try {
         const [usersRes, regionsResponse] = await Promise.all([
-          this.getUsers({ page: this.page, limit: this.perPage, search: this.searchInput, role: this.filters.role || undefined, filterProvinceCode: this.filters.provinceCode || undefined }),
+          this.getUsers({ page: this.page, limit: this.perPage, search: this.searchInput, role: this.filters.role || undefined, filterProvinceCode: this.filters.provinceCode || undefined, includeRegionStats: this.settingsPage }),
           this.getRegions()
         ]);
 
@@ -427,7 +427,7 @@ export default {
       const requestId = ++this.userRequestId;
       this.loading = true;
       try {
-        const res       = await this.getUsers({ page: this.page, limit: this.perPage, search: this.searchInput, role: this.filters.role || undefined, filterProvinceCode: this.filters.provinceCode || undefined });
+        const res       = await this.getUsers({ page: this.page, limit: this.perPage, search: this.searchInput, role: this.filters.role || undefined, filterProvinceCode: this.filters.provinceCode || undefined, includeRegionStats: this.settingsPage });
         if (requestId !== this.userRequestId) return;
         this.users      = Array.isArray(res?.data) ? res.data : [];
         this.total      = res?.meta?.total ?? this.users.length;
