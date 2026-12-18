@@ -436,137 +436,51 @@ END;");
         });
     }
 
-    // GET /api/searchUserVotes?q=...&limit=200
     [HttpGet("searchUserVotes")]
-    public async Task<IActionResult> SearchUserVotes([FromQuery] string? q, [FromQuery] int limit = 200, [FromQuery] string? secondPassword = null)
+    public async Task<IActionResult> SearchUserVotes([FromQuery] string? q = null, [FromQuery] int limit = 200, [FromQuery] string? nationalId = null, [FromQuery] long? personnelCode = null, [FromQuery] int? province = null, [FromQuery] int? region = null)
     {
         await using var conn = _db.CreateConnection();
-
         var currentUser = await conn.QueryRowDict(
-            @"SELECT u.roles, u.region_id, r.ProvinceCode
-              FROM users u LEFT JOIN region r ON r.id=u.region_id
-              WHERE u.national_id=@nid", new { nid = NationalId });
-
+            @"SELECT u.roles, u.region_id, r.ProvinceCode FROM users u LEFT JOIN region r ON r.id=u.region_id WHERE u.national_id=@nid",
+            new { nid = NationalId });
         if (currentUser == null) return Forbid();
-
-        string role = (currentUser.Str("roles")).Trim().ToUpperInvariant();
-        bool isAdmin = role == "ADMIN";
-        bool isSupervisor = role.Contains("SUPERVISOR");
-
-        if (!isAdmin && !isSupervisor)
-            return StatusCode(403, new { status = false, message = "شما دسترسی لازم را ندارید." });
-
-        if (isAdmin)
+        string role = currentUser.Str("roles").Trim().ToUpperInvariant();
+        int ownRegion = currentUser.Int("region_id");
+        int ownProvince = currentUser.Int("ProvinceCode");
+        bool admin = role == "ADMIN";
+        bool provinceSupervisor = role == "SUPERVISOR" && ownRegion > 0 && ownRegion != 1000 && ownProvince > 0 && ownRegion == ownProvince * 100;
+        if (!admin && role != "SUPERVISOR" && role != "EXECUTIVE") return Forbid();
+        if (!admin && (ownRegion <= 0 || ownProvince <= 0)) return Forbid();
+        var conditions = new List<string>();
+        string scope = admin ? "all" : provinceSupervisor ? "province" : "region";
+        if (!admin) conditions.Add(provinceSupervisor ? "vr.ProvinceCode=@ownProvince" : "vu.region_id=@ownRegion");
+        if (province.HasValue) conditions.Add("vr.ProvinceCode=@province");
+        if (region.HasValue) conditions.Add("vu.region_id=@region");
+        if (!string.IsNullOrWhiteSpace(nationalId)) conditions.Add("vu.national_id=@nationalId");
+        if (personnelCode.HasValue) conditions.Add("vu.personnel_code=@personnelCode");
+        if (!string.IsNullOrWhiteSpace(q))
         {
-            var supplied = GetSecondPassword(secondPassword);
-            if (!await IsAdminWithSecondPassword(conn, supplied))
-                return StatusCode(403, new { status = false, secondPasswordRequired = true, message = "برای مشاهده جزئیات رأی کاربران ورود رمز دوم ادمین الزامی است." });
+            q = q.Trim();
+            if (q.Length == 10 && q.All(char.IsDigit)) { nationalId = q; conditions.Add("vu.national_id=@nationalId"); }
+            else if (long.TryParse(q, out long pc)) { personnelCode = pc; conditions.Add("vu.personnel_code=@personnelCode"); }
+            else return BadRequest(new { status = false, message = "کد ملی یا کد پرسنلی وارد کنید." });
         }
-
-        if (string.IsNullOrWhiteSpace(q) || q.Length < 2)
-            return Ok(new { status = true, data = new { scope = "all", items = Array.Empty<object>(), summary = Array.Empty<object>() }, message = "برای جستجو حداقل دو کاراکتر وارد کنید." });
-
-        limit = Math.Clamp(limit <= 0 ? 200 : limit, 1, 1000);
-
-        var whereParts = new List<string>
-        {
-            @"(vu.national_id LIKE @q
-               OR vu.personnel_code LIKE @q
-               OR REPLACE(REPLACE(REPLACE(COALESCE(vu.first_name, N''), N'ي', N'ی'), N'ى', N'ی'), N'ك', N'ک') LIKE @q
-               OR REPLACE(REPLACE(REPLACE(COALESCE(vu.last_name, N''), N'ي', N'ی'), N'ى', N'ی'), N'ك', N'ک') LIKE @q
-               OR CONCAT(
-                    REPLACE(REPLACE(REPLACE(COALESCE(vu.first_name, N''), N'ي', N'ی'), N'ى', N'ی'), N'ك', N'ک'),
-                    N' ',
-                    REPLACE(REPLACE(REPLACE(COALESCE(vu.last_name, N''), N'ي', N'ی'), N'ى', N'ی'), N'ك', N'ک')
-                  ) LIKE @q)"
-        };
-
-        string scope = "all";
-        if (isSupervisor && !isAdmin)
-        {
-            int regionId = currentUser.Int("region_id");
-            int provinceCode = currentUser.Int("ProvinceCode");
-            if (regionId.ToString().EndsWith("00") && provinceCode > 0)
-            {
-                whereParts.Add($"vr.ProvinceCode={provinceCode}");
-                scope = "province";
-            }
-            else
-            {
-                whereParts.Add($"vu.region_id={regionId}");
-                scope = "region";
-            }
-        }
-
-        var sql = $@"SELECT
-            vu.id AS voter_user_id, vu.national_id AS voter_national_id,
-            vu.first_name AS voter_first_name, vu.last_name AS voter_last_name,
-            vu.personnel_code AS voter_personnel_code,
-            vu.region_id AS voter_region_id, vr.Name AS voter_region_name,
-            vr.ProvinceCode AS voter_province_code, vp.Name AS voter_province_name,
-            ep.tracking_code, ep.created_at AS participant_created_at,
-            v.id AS vote_id, v.created_at AS voted_at,
-            f.id AS candidate_submission_id, f.tracking_code AS candidate_tracking_code,
-            cu.national_id AS candidate_national_id,
-            cu.first_name AS candidate_first_name, cu.last_name AS candidate_last_name,
-            cu.org_position_desc AS candidate_position,
-            cu.region_id AS candidate_region_id, cr.Name AS candidate_region_name,
-            cp.Name AS candidate_province_name
-          FROM users vu
-          LEFT JOIN region vr ON vr.id=vu.region_id
-          LEFT JOIN region vp ON vp.id=(vr.ProvinceCode*100)
-          LEFT JOIN election_participants ep ON ep.national_id=vu.national_id
-          LEFT JOIN votes v ON v.national_id=vu.national_id
-          LEFT JOIN final_submissions f ON f.id=v.candidate_id
-          LEFT JOIN users cu ON cu.national_id=f.nationalId
-          LEFT JOIN region cr ON cr.id=cu.region_id
-          LEFT JOIN region cp ON cp.id=(cr.ProvinceCode*100)
-          WHERE {string.Join(" AND ", whereParts)}
-          ORDER BY vu.id DESC, v.created_at DESC
-          OFFSET 0 ROWS FETCH NEXT {limit} ROWS ONLY";
-
-        var normalizedQ = PersianText.NormalizeForSearch(q);
-        var rows = (await conn.QueryListDict(sql, new { q = $"%{normalizedQ}%" })).AsList();
-
-        foreach (var r in rows)
-        {
-            if (r.GetValueOrDefault("voted_at") is DateTime vt)
-                r["voted_at_shamsi"] = _jalali.FormatShort(vt);
-            if (r.GetValueOrDefault("participant_created_at") is DateTime pct)
-                r["participant_created_at_shamsi"] = _jalali.FormatShort(pct);
-        }
-
-        var summary = new Dictionary<string, object>();
-        foreach (var row in rows)
-        {
-            var voterId = row.Str("voter_national_id");
-            if (!summary.ContainsKey(voterId))
-                summary[voterId] = new
-                {
-                    national_id    = voterId,
-                    first_name     = row.GetValueOrDefault("voter_first_name"),
-                    last_name      = row.GetValueOrDefault("voter_last_name"),
-                    personnel_code = row.GetValueOrDefault("voter_personnel_code"),
-                    region_id      = row.GetValueOrDefault("voter_region_id"),
-                    region_name    = row.GetValueOrDefault("voter_region_name"),
-                    province_name  = row.GetValueOrDefault("voter_province_name"),
-                    tracking_code  = row.GetValueOrDefault("tracking_code"),
-                    voted_at       = row.GetValueOrDefault("voted_at"),
-                    voted_at_shamsi= row.GetValueOrDefault("voted_at_shamsi"),
-                    vote_count     = rows.Count(x => x.Str("voter_national_id") == voterId && x.GetValueOrDefault("vote_id") != null)
-                };
-        }
-
-        await conn.ExecuteAsync(
-            "INSERT INTO logs (nationalId, action, description) VALUES (@nid,'جستجوی آرای کاربر',@desc)",
-            new { nid = NationalId, desc = $"جستجوی آرای کاربران با عبارت {q}" });
-
-        return Ok(new
-        {
-            status = true,
-            data = new { scope, items = isAdmin ? rows : new List<IDictionary<string, object>>(), summary = summary.Values },
-            message = "جستجوی آرای کاربران با موفقیت انجام شد."
-        });
+        if (string.IsNullOrWhiteSpace(nationalId) && !personnelCode.HasValue && !province.HasValue && !region.HasValue)
+            return Ok(new { status = true, data = new { scope, items = Array.Empty<object>(), summary = Array.Empty<object>() } });
+        limit = Math.Clamp(limit, 1, 500);
+        var rows = (await conn.QueryListDict($@"SELECT TOP (@limit)
+            vu.national_id, vu.first_name, vu.last_name, vu.personnel_code, vu.region_id,
+            vr.Name AS region_name, vp.Name AS province_name,
+            CASE WHEN EXISTS (SELECT 1 FROM election_participants ep WHERE ep.national_id=vu.national_id)
+                   OR EXISTS (SELECT 1 FROM votes v WHERE v.national_id=vu.national_id)
+                 THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END AS hasVoted
+            FROM users vu LEFT JOIN region vr ON vr.id=vu.region_id
+            LEFT JOIN region vp ON vp.id=vr.ProvinceCode*100
+            WHERE {string.Join(" AND ", conditions)} ORDER BY vu.id DESC",
+            new { limit, ownProvince, ownRegion, province, region, nationalId = nationalId?.Trim(), personnelCode })).AsList();
+        await conn.ExecuteAsync("INSERT INTO logs (nationalId, action, description) VALUES (@nid,N'جستجوی آرای کاربر',@desc)",
+            new { nid = NationalId, desc = "استعلام وضعیت مشارکت در محدوده مجاز" });
+        return Ok(new { status = true, data = new { scope, items = Array.Empty<object>(), summary = rows } });
     }
 
     // Published final candidate results, grouped by each candidate's electoral region.
