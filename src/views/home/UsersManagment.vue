@@ -107,7 +107,7 @@
       <b-alert v-if="!mappingWindowOpen" show variant="warning">ثبت نگاشت فقط پس از پایان ثبت‌نام و قبل از رأی‌گیری مجاز است.</b-alert>
       <div class="table-responsive"><table class="region-votes-table">
         <thead><tr><th>منطقه مبدأ</th><th>واجدین رأی</th><th>حوزه مقصد</th><th>عملیات</th></tr></thead>
-        <tbody><tr v-for="area in mappingRows.filter(r => Number(r.memberCount) < 1000)" :key="area.regionId">
+        <tbody><tr v-for="area in mappingRows.filter(r => Number(r.memberCount) > 0 && Number(r.memberCount) < 1000)" :key="area.regionId">
           <td>{{ area.regionName }}</td><td>{{ area.memberCount }}</td>
           <td><select v-model="mappingTargets[area.regionId]" :disabled="!mappingWindowOpen">
             <option :value="null">انتخاب منطقه</option>
