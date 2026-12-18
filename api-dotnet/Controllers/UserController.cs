@@ -36,9 +36,9 @@ public class UserController : ControllerBase
         await using var conn = _db.CreateConnection();
 
         var member = await conn.QueryFirstOrDefaultAsync<dynamic>(
-            "SELECT membershipActive, education, yearsOfService, membership_date FROM dbo.users WHERE national_id=@nid",
+            "SELECT education, yearsOfService, membership_date FROM dbo.users WHERE national_id=@nid",
             new { nid = NationalId });
-        bool inFund = member != null && Convert.ToBoolean((object?)member.membershipActive ?? false);
+        bool inFund = member != null;
         float yearsOfService = member == null ? 0f : Convert.ToSingle((object?)member.yearsOfService ?? 0);
         string education = member == null ? "" : (Convert.ToString((object?)member.education)?.Trim() ?? "");
         string raw = member == null ? "" : (Convert.ToString((object?)member.membership_date)?.Trim() ?? "");
