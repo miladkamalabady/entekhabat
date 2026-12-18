@@ -19,7 +19,7 @@
         <label>فیلتر نقش</label>
         <select v-model="filters.role" @change="onFilterChange">
           <option value="">همه نقش‌ها</option>
-          <option v-for="role in roleOptions" :key="role.value" :value="role.value">
+          <option v-for="role in roleFilterOptions" :key="role.value" :value="role.value">
             {{ role.text }}
           </option>
         </select>
@@ -314,6 +314,9 @@ export default {
   },
   computed: {
     ...mapGetters(["currentUser"]),
+    roleFilterOptions() {
+      return [...this.roleOptions, { value: 'PROVINCE_SUPERVISOR', text: 'کاربر نظارت استانی' }];
+    },
     settingsPage() { return this.$route.name === "region-voting-settings"; },
     currentUserRole() {
       const roles = this.currentUser?.roles;
